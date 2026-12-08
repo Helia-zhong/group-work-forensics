@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>小组作业鉴定所 · 含水率 X 光与体面催命台</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+  <!-- ============ 顶栏 ============ -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="archive-badge">
+        <span class="archive-label">档案编号</span>
+        <span class="archive-no">GP-2026-1208</span>
+      </div>
+
+      <div class="title-block">
+        <h1>小组作业鉴定所</h1>
+        <div class="subtitle">含水率 X 光 · 体面催命台</div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-team-sheet" class="btn btn-small btn-primary" title="生成带 URL 的防甩锅分工单" data-emoji="📝">📝 生成防甩锅分工单</button>
+        <button id="btn-reset" class="btn btn-ghost" title="清空所有状态" data-emoji="🧼">🧼 清空物证台</button>
+        <button id="btn-about" class="btn btn-ghost" title="关于鉴定所" data-emoji="ℹ️">ℹ️ 关于</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ 主体双栏 ============ -->
+  <main class="workspace">
+
+    <!-- ===== 左栏：物证提交台 ===== -->
+    <section class="col col-left">
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-icon">📥</span>
+          <span>群聊物证提交台</span>
+          <span class="panel-hint">粘贴群聊记录，或上传 / 拖拽 / Ctrl+V 截图</span>
+        </div>
+
+        <!-- 样例按钮 -->
+        <div class="sample-row">
+          <button class="sample-btn" data-sample="huashui">
+            <span class="sample-tag red">高危</span>
+            《思政 PPT 划水局》
+          </button>
+          <button class="sample-btn" data-sample="shuaiguo">
+            <span class="sample-tag red">高危</span>
+            《工科课设甩锅局》
+          </button>
+          <button class="sample-btn" data-sample="shenxian">
+            <span class="sample-tag green">正面</span>
+            《全员靠谱神仙组》
+          </button>
+        </div>
+
+        <!-- 输入区 + 截图区 -->
+        <div class="input-row">
+          <div class="text-input-wrap" id="editor-wrap">
+            <textarea id="chat-input" placeholder="在此粘贴微信群聊记录…&#10;格式示例：&#10;张三：我今天通宵把 PPT 主体做完了&#10;李四：收到&#10;王五：辛苦辛苦"></textarea>
+            <div class="annotation-view hidden" id="annotation-view"></div>
+          </div>
+
+          <div class="dropzone" id="dropzone">
+            <div class="dz-inner">
+              <div class="dz-icon">🖼️</div>
+              <div class="dz-title">上传 / 拖拽 / Ctrl+V</div>
+              <div class="dz-sub">群聊截图入口</div>
+              <div class="dz-file hidden" id="dz-file"></div>
+            </div>
+            <input type="file" id="file-input" accept="image/*" hidden />
+          </div>
+        </div>
+
+        <!-- 操作按钮行 -->
+        <div class="action-row">
+          <button id="btn-diagnose" class="btn btn-primary">
+            <span>🔬 开始 X 光鉴定</span>
+          </button>
+          <button id="btn-back-edit" class="btn btn-ghost hidden">✏️ 切回编辑原文</button>
+          <span class="char-count" id="char-count">0 字</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 右栏：鉴定小票 ===== -->
+    <section class="col col-right">
+      <!-- 空状态 -->
+      <div class="panel empty-panel" id="empty-hint">
+        <div class="empty-icon">📠</div>
+        <div class="empty-title">热敏小票机待机中…</div>
+        <div class="empty-sub">把左边物证台塞满，鉴定结果会从这里"滋滋"打出来</div>
+      </div>
+
+      <!-- 小票容器 -->
+      <div class="receipt-wrap hidden" id="receipt-wrap">
+        <div class="receipt" id="receipt">
+
+          <!-- 小票顶部：条码 + 标题 + 切换开关 -->
+          <div class="receipt-top">
+            <div class="barcode">
+              <svg viewBox="0 0 200 40" class="barcode-svg" preserveAspectRatio="none">
+                <g id="barcode-bars"></g>
+              </svg>
+              <div class="barcode-text" id="receipt-id">GP-2026-1208-001</div>
+            </div>
+
+            <div class="mode-toggle">
+              <label class="toggle-label">
+                <input type="checkbox" id="mode-switch" />
+                <span class="toggle-track">
+                  <span class="toggle-handle"></span>
+                </span>
+                <span class="toggle-text">
+                  <span class="mode-fun active">有梗解压</span>
+                  <span class="mode-teacher">提交老师版</span>
+                </span>
+              </label>
+            </div>
+
+            <!-- 盖章动画 -->
+            <div class="stamp-area">
+              <div class="stamp hidden" id="stamp">
+                <svg viewBox="0 0 120 120" class="stamp-svg">
+                  <circle cx="60" cy="60" r="52" fill="none" stroke-width="4" id="stamp-outer"/>
+                  <text x="60" y="52" text-anchor="middle" font-size="14" font-weight="bold" id="stamp-line1"></text>
+                  <text x="60" y="72" text-anchor="middle" font-size="12" id="stamp-line2"></text>
+                  <text x="60" y="90" text-anchor="middle" font-size="10" id="stamp-line3"></text>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- 小票标题 -->
+          <div class="receipt-title">
+            <div class="rt-main" id="receipt-title">含水率 X 光鉴定报告</div>
+            <div class="rt-sub" id="receipt-sub">—— 小组作业鉴定所 出 ——</div>
+          </div>
+
+          <div class="hr-dashed"></div>
+
+          <!-- 组员列表 -->
+          <div class="member-list" id="member-list"></div>
+
+          <div class="hr-dashed"></div>
+
+          <!-- 总体结论 -->
+          <div class="summary-block" id="summary-block">
+            <div class="sum-title">📋 总体含水率</div>
+            <div class="sum-bar">
+              <div class="sum-bar-fill" id="sum-bar-fill"></div>
+            </div>
+            <div class="sum-text" id="sum-text"></div>
+          </div>
+
+          <div class="hr-dashed"></div>
+
+          <!-- 客观建议（有梗版 / 提交版） -->
+          <div class="advice-block" id="advice-block"></div>
+
+          <!-- 底部锯齿边 -->
+          <div class="teeth"></div>
+
+        </div>
+
+        <!-- 小票下方操作 -->
+        <div class="receipt-actions">
+          <button id="btn-copy-md" class="btn btn-small btn-ghost hidden" title="提交老师版才可用">📋 复制 Markdown</button>
+          <button id="btn-download-png" class="btn btn-small btn-primary">🖼️ 下载高清小票 PNG</button>
+          <button id="btn催命" class="btn btn-small btn-warn" title="针对摸鱼组员生成">💌 生成体面催命话术</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ 催命 + 对线 抽屉 ============ -->
+  <div class="drawer-mask hidden" id="cui-mask"></div>
+  <aside class="drawer hidden" id="cui-drawer">
+    <div class="drawer-header">
+      <span>💌 体面催命 + 对线预演</span>
+      <button class="modal-close" id="cui-close">✕</button>
+    </div>
+    <div class="drawer-body">
+
+      <!-- 目标组员选择 -->
+      <div class="cui-section">
+        <div class="cui-label">① 选目标组员</div>
+        <div class="target-row" id="target-row"></div>
+      </div>
+
+      <!-- 三档语气 -->
+      <div class="cui-section hidden" id="cui-level-section">
+        <div class="cui-label">② 选语气档位</div>
+        <div class="level-slider">
+          <div class="level-track">
+            <input type="range" id="level-range" min="1" max="3" step="1" value="2" />
+            <div class="level-labels">
+              <div class="level-tag" data-level="1">1 档 · 温和给台阶</div>
+              <div class="level-tag" data-level="2">2 档 · 不卑不亢留痕</div>
+              <div class="level-tag" data-level="3">3 档 · 抄送老师核威慑</div>
+            </div>
+          </div>
+          <div class="level-hint" id="level-hint"></div>
+        </div>
+      </div>
+
+      <!-- 催命话术 -->
+      <div class="cui-section hidden" id="cui-panel-section">
+        <div class="cui-label">③ 话术（一键发微信群）</div>
+        <div class="催命-panel">
+          <textarea id="cui-text" readonly></textarea>
+          <div class="cui-actions">
+            <span class="llm-badge" id="cui-source-badge">本地模板</span>
+            <button class="btn btn-small btn-ghost" id="btn-cui-regenerate">🔄 重新生成</button>
+            <button class="btn btn-small btn-primary" id="btn-copy-cui">📋 复制话术</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 对线预演区 -->
+      <div class="cui-section hidden" id="countermock-section">
+        <div class="cui-label">④ 先模拟发一次，看看对方怎么找借口</div>
+        <div class="mock-chat" id="mock-chat"></div>
+        <div class="mock-input-row">
+          <textarea id="mock-input" rows="2" placeholder="发送上一步生成的话术，或自己打字催他..." autofocus></textarea>
+          <button class="btn btn-small btn-warn" id="btn-mock-send">发 1 回合</button>
+        </div>
+        <div class="mock-final hidden" id="mock-final">
+          <div class="mock-final-title">🎯 对线复盘 · 拿捏成功</div>
+          <div class="mock-final-text" id="mock-final-text"></div>
+          <div class="mock-final-actions">
+            <button class="btn btn-small btn-primary" id="btn-mock-copy">📋 直接复制这套终结话术</button>
+            <button class="btn btn-small btn-ghost" id="btn-mock-restart">↺ 重开一局</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- ============ 分工单弹窗 ============ -->
+  <div class="modal-mask hidden" id="team-modal-mask">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <span>📝 防甩锅分工确认单生成器</span>
+        <button class="modal-close" id="team-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-sub">填写后生成一条带 URL 的免登录链接，发进小组群，点开直接看《小组分工留痕确认单》：</div>
+
+        <div class="team-form">
+          <label class="tf-row">
+            <span class="tf-label">小组名</span>
+            <input type="text" id="tf-name" placeholder="例如：马原第 3 组" maxlength="30" />
+          </label>
+          <label class="tf-row">
+            <span class="tf-label">截止日期</span>
+            <input type="text" id="tf-deadline" placeholder="例如：2026-12-20 23:59" maxlength="30" />
+          </label>
+          <label class="tf-row">
+            <span class="tf-label">作业主题</span>
+            <input type="text" id="tf-topic" placeholder="（可选）" maxlength="40" />
+          </label>
+
+          <div class="tf-members" id="tf-members">
+            <div class="tf-member tf-member-template hidden">
+              <input type="text" class="tf-m-name" placeholder="成员姓名" maxlength="12" />
+              <input type="text" class="tf-m-task" placeholder="负责模块" maxlength="30" />
+              <input type="text" class="tf-m-check" placeholder="中期检查点（可选）" maxlength="30" />
+              <button class="btn btn-small btn-ghost tf-m-del" title="删除此成员">✕</button>
+            </div>
+          </div>
+          <button class="btn btn-small btn-ghost" id="tf-add-member">＋ 再加一位成员（最多 4 位）</button>
+        </div>
+
+        <div class="team-result hidden" id="team-result">
+          <div class="tr-label">✨ 你的分工单链接：</div>
+          <div class="tr-link" id="tr-link"></div>
+          <div class="tr-actions">
+            <button class="btn btn-small btn-primary" id="btn-tr-copy">📋 复制链接</button>
+            <button class="btn btn-small btn-ghost" id="btn-tr-open">🔗 新窗口预览</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Toast ============ -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/js/rules.js"></script>
+  <script src="/js/samples.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

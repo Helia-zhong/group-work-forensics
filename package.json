@@ -1,0 +1,14 @@
+{
+  "name": "group-work-forensics",
+  "version": "1.0.0",
+  "description": "小组作业鉴定所 · 含水率 X 光与体面催命台",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^4.19.2"
+  }
+}

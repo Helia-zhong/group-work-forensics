@@ -1,0 +1,20 @@
+# 本地密钥 —— 绝对禁止进 git
+.env
+.env.local
+*.key
+*.pem
+
+# node_modules（已在 package-lock）
+node_modules/
+npm-debug.log*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 临时文件
+*.tmp
+*.log
+__pycache__/
