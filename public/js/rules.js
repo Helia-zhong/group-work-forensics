@@ -167,20 +167,30 @@ window.Rules = (function () {
       const waterPct = Math.round((p.amber / total) * 100);
       const riskPct = Math.round((p.red / total) * 100);
       const waterContent = Math.round(waterPct * 0.3 + riskPct * 0.5 + (100 - deliveryPct) * 0.2);
-
-      const { title, titleTeacher, tag } = makeTitle({
-        green: p.green, amber: p.amber, red: p.red,
-        deliveryPct, waterPct, riskPct, totalLen: p.totalLen
-      });
-
       return {
-        name: p.name,
-        green: p.green, amber: p.amber, red: p.red,
+        name: p.name, green: p.green, amber: p.amber, red: p.red,
         total: p.messages.length,
         deliveryPct, waterPct, riskPct, waterContent,
-        title, titleTeacher, tag,
-        messages: p.messages
+        title: '', titleTeacher: '', tag: '',
+        messages: p.messages, totalLen: p.totalLen
       };
+    });
+
+    // —— 判断是否"均衡靠谱团队"：所有人交付占比差距 < 30% 且无人甩锅 ——
+    const maxDel = Math.max(...members.map(m => m.deliveryPct));
+    const minDel = Math.min(...members.map(m => m.deliveryPct));
+    const balanced = members.every(m => m.red === 0) && (maxDel - minDel) < 30 && members.length >= 3;
+
+    // 先算 avgWater，让 teamStats 带过去
+    const rawAvgWater = Math.round(members.reduce((s, m) => s + m.waterContent, 0) / (members.length || 1));
+
+    members.forEach(p => {
+      const { title, titleTeacher, tag } = makeTitle({
+        green: p.green, amber: p.amber, red: p.red,
+        deliveryPct: p.deliveryPct, waterPct: p.waterPct,
+        riskPct: p.riskPct, totalLen: p.totalLen
+      }, { avgWater: rawAvgWater, balanced });
+      p.title = title; p.titleTeacher = titleTeacher; p.tag = tag;
     });
 
     // 按 deliveryPct 降序
@@ -193,6 +203,30 @@ window.Rules = (function () {
     const maxRisk = Math.max(...members.map(m => m.riskPct));
     const riskBonus = Math.round((maxRisk / 100) * 18);
     avgWater = Math.min(100, avgWater + riskBonus);
+
+    // —— 配平 suggestShare，让总和严格等于 100%（用余数法）——
+    const totalDelivery = members.reduce((s, m) => s + Math.max(m.deliveryPct, 5), 0);
+    let sumPct = 0;
+    // 第一轮：floor 后记录余数
+    const remainders = [];
+    members.forEach(m => {
+      const raw = (Math.max(m.deliveryPct, 5) / totalDelivery) * 100;
+      const floored = Math.floor(raw);
+      m.suggestedShare = floored;
+      sumPct += floored;
+      remainders.push({ m, rem: raw - floored });
+    });
+    // 第二轮：把剩下的 100 - sumPct 按余数从大到小依次加 1
+    remainders.sort((a, b) => b.rem - a.rem);
+    const gap = 100 - sumPct;
+    for (let i = 0; i < gap; i++) {
+      remainders[i % remainders.length].m.suggestedShare += 1;
+    }
+    // 兜底：极端情况再 clamp
+    const finalSum = members.reduce((s, m) => s + m.suggestedShare, 0);
+    if (finalSum !== 100 && members.length > 0) {
+      members[0].suggestedShare += 100 - finalSum;
+    }
 
     // 盖章判断 —— 贴近校园真实：<=30 绿 / 31-38 琥珀 / >38 红
     let stamp, summaryText, summaryTeacher, globalTag;
@@ -213,12 +247,6 @@ window.Rules = (function () {
       globalTag = 'high';
     }
 
-    // 建议贡献占比（百分比）
-    const totalDelivery = members.reduce((s, m) => s + Math.max(m.deliveryPct, 5), 0);
-    members.forEach(m => {
-      m.suggestedShare = Math.round((Math.max(m.deliveryPct, 5) / totalDelivery) * 100);
-    });
-
     return {
       members,
       avgWater,
@@ -231,10 +259,28 @@ window.Rules = (function () {
   }
 
   /* ====== 称号生成 ====== */
-  function makeTitle({ green, amber, red, deliveryPct, waterPct, riskPct, totalLen }) {
+  function makeTitle({ green, amber, red, deliveryPct, waterPct, riskPct, totalLen }, teamStats) {
+    // teamStats: { avgWater, balanced: bool }
+    const balanced = teamStats && teamStats.balanced;
+
     let title, titleTeacher, tag;
 
-    if (deliveryPct >= 75 && red === 0) {
+    // 均衡靠谱团队（全员都很能打，没人划水）→ 不用"大冤种"
+    if (balanced && teamStats.avgWater <= 30) {
+      if (deliveryPct >= 75 && red === 0) {
+        title = '靠谱主力';
+        titleTeacher = '主要负责人';
+        tag = 'is-shenxian';
+      } else if (deliveryPct >= 60) {
+        title = '稳健搭档';
+        titleTeacher = '积极贡献者';
+        tag = 'is-shenxian';
+      } else {
+        title = '高效队友';
+        titleTeacher = '稳定贡献者';
+        tag = 'is-shenxian';
+      }
+    } else if (deliveryPct >= 75 && red === 0) {
       title = '孤勇者大冤种';
       titleTeacher = '主要负责人 / 核心贡献者';
       tag = 'is-shenxian';

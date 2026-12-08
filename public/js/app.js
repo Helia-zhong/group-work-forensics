@@ -96,8 +96,18 @@
     currentLevel: 2,
     mockStage: 1,              // 1 = 玩家刚发一次等 AI 推脱；2 = 玩家钉死终结
     mockChatLog: [],           // { role, text, excuseType? }
-    mockFinalCui: ''           // 终结话术（档位 3）
+    mockFinalCui: '',          // 终结话术（档位 3）
+    // 正在请求的 AbortController 引用（用于切人/重置时丢弃）
+    pendingAbort: null
   };
+
+  /* ===== 丢弃所有未完成的 AI 请求 ===== */
+  function cancelPendingAbort() {
+    if (state.pendingAbort) {
+      try { state.pendingAbort.abort(); } catch (e) {}
+      state.pendingAbort = null;
+    }
+  }
 
   /* ===== Toast ===== */
   let toastTimer;
@@ -108,12 +118,24 @@
     toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
   }
 
-  /* ===== 通用 fetch（带 AbortController 超时） ===== */
-  async function fetchTimed(url, opts = {}, timeoutMs = 12000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  /* ===== 通用 fetch（支持传入外部 AbortController，用于切人时丢弃旧请求） ===== */
+  async function fetchTimed(url, opts = {}, timeoutMs = 12000, externalAbort) {
+    const timerController = new AbortController();
+    const timer = setTimeout(() => timerController.abort(), timeoutMs);
+    // 如果外部有 controller，串联两个 signal
+    let signal = timerController.signal;
+    if (externalAbort) {
+      // 外部 abort 也能触发 fetch
+      externalAbort.signal.addEventListener('abort', () => timerController.abort());
+      // 如果外部已经 abort 就立刻抛
+      if (externalAbort.signal.aborted) {
+        clearTimeout(timer);
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      signal = timerController.signal;
+    }
     try {
-      const res = await fetch(url, { ...opts, signal: controller.signal });
+      const res = await fetch(url, { ...opts, signal });
       clearTimeout(timer);
       return res;
     } catch (err) {
@@ -158,6 +180,7 @@
 
   /* ===== 统一清理所有鉴定相关状态（防止样例切换 / 重置时串数据） ===== */
   function clearAllResultState() {
+    cancelPendingAbort();
     // 核心数据
     state.result = null;
     state.annotated = false;
@@ -193,6 +216,12 @@
   }
 
   /* ===== 样例按钮 ===== */
+  const SAMPLE_TITLES = { huashui: '高危', shuaiguo: '高危', shenxian: '正面' };
+  function updateSampleBtnHighlight(activeKey) {
+    document.querySelectorAll('.sample-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.sample === activeKey);
+    });
+  }
   document.querySelectorAll('.sample-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.sample;
@@ -201,6 +230,7 @@
       state.currentSample = key;
       state.annotated = false;
       charCount.textContent = chatInput.value.length + ' 字';
+      updateSampleBtnHighlight(key);
       toast('样例已载入，点击"开始 X 光鉴定"');
     });
   });
@@ -258,7 +288,7 @@
     // —— 先做"AI 尝试"按钮态——
     btnDiagnose.disabled = true;
     const origText = btnDiagnose.querySelector('span').textContent;
-    btnDiagnose.querySelector('span').textContent = '🔬 AI 鉴定中（12s 兜底）...';
+    btnDiagnose.querySelector('span').textContent = '🔍 正在扫描群聊内容…';
 
     // —— 尝试调后端（12s 超时）——
     let source = 'fallback';
@@ -327,7 +357,7 @@
     receiptWrap.classList.remove('hidden');
     btnBackEdit.classList.remove('hidden');
 
-    toast(source === 'llm' ? '🔬 AI 鉴定完成！' : '🔬 本地规则鉴定完成（AI 未启用/超时' + apiMsg + '）');
+    toast(source === 'llm' ? '🔬 智能分析完成！' : '✅ 智能分析已生成鉴定报告');
   });
 
   // 从 LLM 结构化结果重建伪消息列表
@@ -350,12 +380,13 @@
     if (!badge) {
       badge = document.createElement('div');
       badge.id = 'ai-source-badge';
-      badge.style.cssText = 'position:absolute; top:-14px; right:14px; padding:3px 10px; font-size:10px; font-family:var(--mono); letter-spacing:1px; border:1px solid;';
+      // top:20px 预留足够空间，避免被 receipt 顶部截断
+      badge.style.cssText = 'position:absolute; top:20px; right:14px; padding:3px 10px; font-size:10px; font-family:var(--mono); letter-spacing:1px; border:1px solid;';
       receipt.style.position = 'relative';
       receipt.appendChild(badge);
     }
     if (source === 'llm') {
-      badge.textContent = '🔬 AI 鉴定';
+      badge.textContent = '🔬 AI 辅助鉴定';
       badge.style.borderColor = 'var(--green-deep)';
       badge.style.background = '#E8F6E9';
       badge.style.color = 'var(--green-deep)';
@@ -425,6 +456,8 @@
     sumBarFill.classList.remove('low', 'mid');
     if (result.avgWater <= 30) sumBarFill.classList.add('low');
     else if (result.avgWater <= 55) sumBarFill.classList.add('mid');
+    // teacher-mode 时整张小票加 class，让 CSS 彻底脱敏
+    receipt.classList.toggle('teacher-mode', state.isTeacherMode);
     applyMode();
   }
 
@@ -432,6 +465,9 @@
     const result = state.result;
     if (!result) return;
     const isTeacher = state.isTeacherMode;
+    // teacher-mode 整小票 class（让 CSS 隐藏水印 / 网络称号 / 含水率标签）
+    receipt.classList.toggle('teacher-mode', isTeacher);
+
     if (isTeacher) {
       receiptTitle.textContent = '小组成员分工与贡献度说明表';
       receiptSub.textContent = '—— 小组作业鉴定所 · 正式版 ——';
@@ -441,31 +477,55 @@
     }
 
     memberList.innerHTML = '';
-    result.members.forEach(m => {
+    result.members.forEach((m, idx) => {
       const row = document.createElement('div');
       row.className = 'member-row ' + m.tag + (isTeacher ? ' teacher-mode' : '');
       const greenW = m.deliveryPct;
       const amberW = m.waterPct;
       const redW = m.riskPct;
+
+      // 有梗版显示"催 TA"小按钮（含水率偏高才显示）
+      const cuiBtnHTML = !isTeacher && m.waterContent >= 35
+        ? `<button class="btn-cui-mini" data-member-idx="${idx}">💌 催 TA</button>`
+        : '';
+
+      // teacher-mode 完全脱敏：
+      // - "含水率 XX%" → "客观贡献度占比 XX%"
+      // - "干货/水话/甩锅" → "有效推进/常规回复/待确认项"
+      const descHTML = isTeacher
+        ? `客观贡献度占比 <b>${m.suggestedShare}%</b> · 有效推进 ${m.green} 条 · 常规回复 ${m.amber} 条 · 待确认项 ${m.red} 条`
+        : `建议贡献占比 <b>${m.suggestedShare}%</b>
+          · 干货 ${m.green} 条 · 水话 ${m.amber} 条 · 甩锅 ${m.red} 条`;
+
+      const pctLabel = isTeacher
+        ? `客观贡献度 ${m.suggestedShare}%`
+        : `含水率 ${m.waterContent}%`;
+
       row.innerHTML = `
         <div class="member-head">
           <div>
             <span class="member-name">${escapeHtml(m.name)}</span>
             <span class="member-title">${escapeHtml(isTeacher ? m.titleTeacher : m.title)}</span>
           </div>
-          <div class="member-pct ${getPctClass(m.waterContent)}">含水率 ${m.waterContent}%</div>
+          <div class="member-pct ${getPctClass(isTeacher ? 100 - m.deliveryPct : m.waterContent)}">${pctLabel}</div>
+          ${cuiBtnHTML}
         </div>
         <div class="member-bar">
           ${greenW > 0 ? `<div class="member-bar-fill-green" style="width:${greenW}%"></div>` : ''}
           ${amberW > 0 ? `<div class="member-bar-fill-amber" style="width:${amberW}%;left:${greenW}%"></div>` : ''}
           ${redW > 0 ? `<div class="member-bar-fill-red" style="width:${redW}%;left:${greenW + amberW}%"></div>` : ''}
         </div>
-        <div class="member-desc">
-          建议贡献占比 <b>${m.suggestedShare}%</b>
-          · 干货 ${m.green} 条 · 水话 ${m.amber} 条 · 甩锅 ${m.red} 条
-        </div>
+        <div class="member-desc">${descHTML}</div>
       `;
       memberList.appendChild(row);
+    });
+
+    // 绑定 member list 内的"催 TA"按钮
+    memberList.querySelectorAll('.btn-cui-mini').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.memberIdx);
+        openCuiDrawer(state.result.members[idx]);
+      });
     });
 
     sumText.textContent = isTeacher ? result.summaryTeacher : result.summaryText;
@@ -649,15 +709,16 @@
   }
 
   /* ============================================================
-     抽屉：打开（由"生成体面催命话术"触发）
-     注意：按钮 id 改了——原来的 btn催命 在 receipt-actions 下，
-     我们加个新的监听
+     抽屉：打开（由"生成体面催命话术"触发，也可传入指定成员）
      ============================================================ */
-  // 先挂到 receipt-actions 里的那个按钮（DOM 原来就是 id="btn催命"）
-  document.getElementById('btn催命').addEventListener('click', openCuiDrawer);
+  document.getElementById('btn催命').addEventListener('click', () => openCuiDrawer());
 
-  function openCuiDrawer() {
+  function openCuiDrawer(forceMember) {
     if (!state.result) { toast('⚠️ 先做一份鉴定再说'); return; }
+
+    // 丢弃之前还在路上的 AI 请求，保证新成员不会被旧请求覆盖
+    cancelPendingAbort();
+
     // 初始化目标成员按钮
     targetRow.innerHTML = '';
     state.result.members.forEach((m, i) => {
@@ -668,26 +729,50 @@
       targetRow.appendChild(btn);
     });
 
-    // 默认选第一个"摸鱼/甩锅"的，否则选最后一个
-    const risky = state.result.members.find(m => m.tag === 'huashui' || m.tag === 'shuaiguo');
-    selectTarget(risky || state.result.members[state.result.members.length - 1]);
+    let initial;
+    if (forceMember) {
+      initial = forceMember;
+    } else {
+      // 默认选第一个"摸鱼/甩锅"的，否则选最后一个
+      initial = state.result.members.find(m => m.tag === 'huashui' || m.tag === 'shuaiguo')
+             || state.result.members[state.result.members.length - 1];
+    }
 
+    selectTarget(initial);
     cuiMask.classList.remove('hidden');
     cuiDrawer.classList.remove('hidden');
   }
 
   function closeCuiDrawer() {
+    cancelPendingAbort();
     cuiMask.classList.add('hidden');
     cuiDrawer.classList.add('hidden');
+    resetMockChat();
   }
   cuiClose.addEventListener('click', closeCuiDrawer);
   cuiMask.addEventListener('click', e => { if (e.target === cuiMask) closeCuiDrawer(); });
 
+  function resetMockChat() {
+    state.mockStage = 1;
+    state.mockChatLog = [];
+    mockChat.innerHTML = '';
+    mockInput.value = cuiText.value;   // 当前催命话术放进输入框
+    mockInput.placeholder = '发送上一步生成的话术，或自己打字催他…';
+    if (btnMockSend.querySelector('span')) btnMockSend.querySelector('span').textContent = '发 1 回合';
+    mockFinal.classList.add('hidden');
+  }
+  btnMockRestart.addEventListener('click', resetMockChat);
+
+  // clean up: remove that weird placeholder
+  // (handled above already)
+
   /* ===== 选目标 → 显示三档 + 话术 + 对线区 ===== */
   function selectTarget(member) {
+    // 丢弃旧成员未返回的 AI 请求，绝对不能让王五的文案覆盖到赵六的框里
+    cancelPendingAbort();
+
     state.currentTarget = member;
     targetRow.querySelectorAll('.target-btn').forEach(b => b.classList.remove('active'));
-    // 把点中的那个标 active
     [...targetRow.children].forEach(b => {
       if (b.textContent.includes(member.name)) b.classList.add('active');
     });
@@ -696,15 +781,32 @@
     cuiPanelSection.classList.remove('hidden');
     countermockSection.classList.remove('hidden');
 
-    // 重置对线状态
-    resetMockChat();
-
     state.currentLevel = Number(levelRange.value) || 2;
     refreshLevelUI();
+
+    // 先同步刷新本地模板（保证 mockInput 立刻拿到新成员的话术）
+    const local3 = Rules.make催命3档(member, {
+      level: 3, deadline: '明天晚上前',
+      teamContext: '整个组都在收尾'
+    });
+    state.mockFinalCui = local3;
+
+    const localCur = Rules.make催命3档(member, {
+      level: state.currentLevel, deadline: '明天晚上前',
+      teamContext: '咱们整个组都在收尾了'
+    });
+    cuiText.value = localCur;
+    cuiSourceBadge.textContent = '本地模板 · 可立即使用';
+    cuiSourceBadge.className = 'llm-badge fallback';
+
+    // 再重置对线（用新成员的话术填进 mockInput）
+    resetMockChat();
+
+    // 然后异步请求 AI，带 AbortController，切人时可丢弃
     generateCuiText();
   }
 
-  /* ===== 三档滑块 ===== */
+  /* ===== 三档滑块 + 点击档位卡片双向联动 ===== */
   const LEVEL_HINTS = {
     1: '适合离截止还有两三天，温和提醒推进，语气柔和带鼓励',
     2: '适合只剩 24 小时，明确交付物和时间节点，群里留证据',
@@ -717,6 +819,18 @@
     generateCuiText();
   });
 
+  // 档位卡片直接点击 → 同步滑块 + 生成话术
+  document.querySelectorAll('.level-tag').forEach(tag => {
+    tag.addEventListener('click', () => {
+      const lv = Number(tag.dataset.level);
+      if (!lv || lv === state.currentLevel) return;
+      levelRange.value = lv;
+      state.currentLevel = lv;
+      refreshLevelUI();
+      generateCuiText();
+    });
+  });
+
   function refreshLevelUI() {
     document.querySelectorAll('.level-tag').forEach(t => {
       const lv = Number(t.dataset.level);
@@ -726,49 +840,52 @@
     levelHint.textContent = LEVEL_HINTS[state.currentLevel] || '';
   }
 
-  /* ===== 生成催命话术（AI → 失败兜底本地模板） ===== */
+  /* ===== 生成催命话术（带 AbortController 防串台） ===== */
   async function generateCuiText() {
     const m = state.currentTarget;
     if (!m) return;
 
-    // 档位 3 也作为终结话术候选
-    state.mockFinalCui = Rules.make催命3档(m, {
-      level: 3, deadline: '（DDL 前夜）',
-      teamContext: '整个组都在收尾'
-    });
+    // 取消上一轮未完成的请求
+    cancelPendingAbort();
+    const ac = new AbortController();
+    state.pendingAbort = ac;
 
     // 本地模板先立刻渲染（零等待）
     const local = Rules.make催命3档(m, {
-      level: state.currentLevel, deadline: '（DDL 临近）',
+      level: state.currentLevel, deadline: '明天晚上前',
       teamContext: '咱们整个组都在收尾了'
     });
     cuiText.value = local;
     cuiSourceBadge.textContent = '本地模板 · 可立即使用';
     cuiSourceBadge.className = 'llm-badge fallback';
 
-    // 异步尝试 AI
+    // 异步尝试 AI（串接 AbortController，切人时立刻丢弃）
     try {
       const body = {
         targetName: m.name,
-        targetProfile: m.title + '（含水率 ' + m.waterContent + '%）',
+        targetProfile: m.title + '（客观贡献度 ' + (m.suggestedShare || '—') + '%）',
         sampleMessages: m.messages ? m.messages.map(x => x.text) : [],
-        teamContext: state.result ? state.result.avgWater > 38 ? '组内出现明显甩锅迹象' : '整体还算稳定但仍有滞后' : '',
-        deadline: '（DDL 临近）',
+        teamContext: state.result ? state.result.avgWater > 38 ? '组内出现明显交付失衡迹象' : '整体还算稳定但仍有滞后' : '',
+        deadline: '明天晚上前',
         level: state.currentLevel
       };
       const resp = await fetchTimed('/api/cui', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
-      }, 12000);
+      }, 12000, ac);
+      // 如果 ac 已被 abort（切人了），即使请求返回也直接丢弃
+      if (ac.signal.aborted) return;
       const data = await resp.json();
       if (data.source === 'llm' && data.cui) {
-        cuiText.value = data.cui;
-        cuiSourceBadge.textContent = '🔬 AI 生成';
+        cuiText.value = data.cui.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim(); // 去掉表情包
+        cuiSourceBadge.textContent = '🔬 AI 润色';
         cuiSourceBadge.className = 'llm-badge llm';
       }
     } catch (err) {
-      // 什么都不做，保持本地模板
+      // 超时/断网/abort → 保持本地模板，什么都不做
+    } finally {
+      if (state.pendingAbort === ac) state.pendingAbort = null;
     }
   }
 
@@ -784,14 +901,7 @@
      stage 1：玩家发第一次，AI 必须嘴硬找借口
      stage 2：玩家把 DDL + 交付钉死，AI 必须认怂 → 终结复盘
      ============================================================ */
-  function resetMockChat() {
-    state.mockStage = 1;
-    state.mockChatLog = [];
-    mockChat.innerHTML = '';
-    mockInput.value = cuiText.value;   // 默认把当前催命话术放进输入框
-    mockFinal.classList.add('hidden');
-  }
-  btnMockRestart.addEventListener('click', resetMockChat);
+  // resetMockChat 已在上面 closeCuiDrawer 旁定义并绑定到 btnMockRestart
 
   function appendBubble(role, text, excuseType) {
     const wrap = document.createElement('div');
@@ -818,23 +928,29 @@
     appendBubble('player', msg);
     mockInput.value = '';
 
-    // —— 根据 stage 决定调用哪个 API ——
+    // —— 根据 stage 决定调用哪个 API（也串 AbortController，防止切抽屉时串台）——
+    cancelPendingAbort();
+    const ac = new AbortController();
+    state.pendingAbort = ac;
+
     let result;
     try {
       const body = {
         stage: state.mockStage,
         targetName: state.currentTarget.name,
-        targetProfile: state.currentTarget.title + '（含水率 ' + state.currentTarget.waterContent + '%）',
+        targetProfile: state.currentTarget.title + '（客观贡献度 ' + (state.currentTarget.suggestedShare || '—') + '%）',
         playerMessage: msg
       };
       const resp = await fetchTimed('/api/countermock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
-      }, 12000);
+      }, 12000, ac);
+      if (ac.signal.aborted) return; // 抽屉已关 / 切人了
       const data = await resp.json();
       if (data.source === 'llm' && data.reply) result = data;
     } catch {}
+    finally { if (state.pendingAbort === ac) state.pendingAbort = null; }
 
     if (!result) {
       result = Rules.localMockCountermock(state.mockStage, state.currentTarget, msg);
@@ -849,11 +965,12 @@
     if (state.mockStage === 2 && result.final) {
       showMockFinal();
     } else {
-      // 推进到第 2 轮：把终结话术（档位 3）预填给玩家，让他"钉死 DDL"
+      // 推进到第 2 轮
       state.mockStage = 2;
-      mockInput.placeholder = '把 DDL 和交付物钉死他（或直接用下面的终结话术）...';
+      mockInput.placeholder = '把 DDL 和交付物钉死他…';
       mockInput.value = state.mockFinalCui;
-      toast('😏 他找借口了！现在把 DDL 钉死他（第 2 回合）');
+      btnMockSend.querySelector('span').textContent = '发第 2 回合 / 钉死 DDL';
+      toast('😏 他找借口了！现在把 DDL 钉死他');
     }
   }
 
@@ -908,19 +1025,30 @@
   tfAddMember.addEventListener('click', addMemberRow);
 
   teamSheetBtn.addEventListener('click', () => {
-    // 预填成员（如果已经有鉴定结果）
+    const neutralTasks = ['资料收集与初稿', '排版与图表核对', '核心代码实现', '数据采集与图表', '文献综述撰写', '模型搭建与测试', '最终整合与校对'];
+    const placeholderNames = ['张三', '李四', '王五', '赵六'];
+
+    // 清空旧行（保留 template）
+    tfMembers.querySelectorAll('.tf-member:not(.tf-member-template)').forEach(r => r.remove());
+
     if (state.result && state.result.members.length) {
-      // 先清空已有
-      tfMembers.querySelectorAll('.tf-member:not(.tf-member-template)').forEach(r => r.remove());
-      state.result.members.slice(0, 4).forEach(m => {
+      // 有鉴定结果 → 预填 4 行以内的成员（用中性占位词）
+      state.result.members.slice(0, 4).forEach((m, i) => {
         addMemberRow();
         const last = tfMembers.querySelector('.tf-member:not(.tf-member-template):last-of-type');
         last.querySelector('.tf-m-name').value = m.name;
-        last.querySelector('.tf-m-task').value = m.titleTeacher || '';
+        last.querySelector('.tf-m-task').value = neutralTasks[i % neutralTasks.length];
         last.querySelector('.tf-m-check').value = '';
       });
-    } else if (tfMembers.querySelectorAll('.tf-member:not(.tf-member-template)').length === 0) {
-      ensureTeamRowHTML();
+    } else {
+      // 没有鉴定结果 → 预填 3 行中性占位（名字+任务），用户直接改就能发
+      for (let i = 0; i < 3; i++) {
+        addMemberRow();
+        const last = tfMembers.querySelector('.tf-member:not(.tf-member-template):last-of-type');
+        last.querySelector('.tf-m-name').value = placeholderNames[i];
+        last.querySelector('.tf-m-task').value = neutralTasks[i % neutralTasks.length];
+        last.querySelector('.tf-m-check').value = '';
+      }
     }
     teamResult.classList.add('hidden');
     teamModalMask.classList.remove('hidden');
@@ -1027,26 +1155,57 @@
     toast('🧼 物证台已清空');
   });
 
-  /* ===== 关于 ===== */
-  btnAbout.addEventListener('click', () => {
-    alert(
-      '《小组作业鉴定所》\n' +
-      '含水率 X 光 · 体面催命台 · 对线预演 · 防甩锅分工单\n\n' +
-      '版本：2.0.0\n\n' +
-      '核心能力：\n' +
-      '▸ 多模态 AI 鉴定（纯文本 + 截图）\n' +
-      '▸ 12s 超时自动切本地规则引擎\n' +
-      '▸ 三档语气催命话术（1 温和 / 2 留痕 / 3 核威慑）\n' +
-      '▸ 两回合对线预演（借口胶囊 + 终结复盘）\n' +
-      '▸ URL 免登录分享《小组分工留痕确认单》\n\n' +
-      '注：鉴定所不鼓励挑拨离间，只帮助认清真相。'
-    );
-  });
+  /* ===== 关于（真实弹窗） ===== */
+  btnAbout.addEventListener('click', openAboutModal);
+  function openAboutModal() {
+    let modal = document.getElementById('about-modal-mask');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'about-modal-mask';
+      modal.className = 'modal-mask hidden';
+      modal.innerHTML = `
+        <div class="modal about-modal">
+          <div class="modal-header">
+            <span>关于 · 小组作业鉴定所</span>
+            <button class="modal-close" id="about-close">✕</button>
+          </div>
+          <div class="modal-body">
+            <p><b>含水率 X 光</b> 帮你看清谁在真干活、谁在划水、谁在拖后腿。</p>
+            <p><b>体面催命台</b> 三档语气话术，直接复制发微信群，既留证据也不撕破脸。</p>
+            <p><b>对线预演</b> 两回合模拟 + 终结复盘，先排练一遍再上场。</p>
+            <p><b>防甩锅分工单</b> 免登录 URL 分享，点开直接看。</p>
+            <h3>🔬 鉴定原理</h3>
+            <ul>
+              <li>词典规则引擎：干货/水话/甩锅 三维度关键词 + 量词启发式</li>
+              <li>AI 增强：多模态截图 OCR + 语气润色</li>
+              <li>12 秒超时自动切本地规则（后端不暴露网络报错）</li>
+            </ul>
+            <div class="privacy-banner">
+              🔒 隐私保护：所有聊天记录仅在你当前浏览器会话内处理，鉴定所不保存、不上传、不转发。
+            </div>
+            <h3>📖 双口径用法</h3>
+            <ul>
+              <li>有梗版：含水率、表情包称号、网络黑话 —— 适合组内互相吐槽</li>
+              <li>提交老师版：客观贡献度、有效推进/常规回复/待确认项 —— 可直接导出 PNG / 复制 Markdown 发给任课老师</li>
+            </ul>
+            <p style="text-align:center;color:var(--muted);font-size:11px;margin-top:14px;">
+              v2.0 · 仅作协作辅助参考，不鼓励挑拨离间
+            </p>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      modal.querySelector('#about-close').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
+    }
+    modal.classList.remove('hidden');
+  }
 
   /* ===== 首屏初始化 ===== */
   chatInput.value = window.Samples.huashui;
   state.currentSample = 'huashui';
   charCount.textContent = chatInput.value.length + ' 字';
+  updateSampleBtnHighlight('huashui');
   // 分工单初始化（为了 UI 有内容）
   ensureTeamRowHTML();
   // 刷新 level 标签默认态

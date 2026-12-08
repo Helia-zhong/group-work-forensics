@@ -382,6 +382,18 @@ body::before {
   transform: none;
 }
 
+.tf-member .tf-m-del { flex: 0 0 auto; background: #fff; color: var(--red-deep); border: 1.5px solid var(--red-deep); font-weight: bold; cursor: pointer; font-size: 12px; padding: 2px 6px; }
+.tf-member .tf-m-del:hover { background: var(--red-deep); color: #fff; }
+
+/* 分工单弹窗的"+再加一位成员"按钮——强制深色字+虚线边框 */
+.modal-wide .btn.btn-ghost#tf-add-member,
+.modal-wide .tf-add-member,
+.tf-add-member {
+  color: var(--ink) !important;
+  border: 1.5px dashed var(--ink) !important;
+  background: #fff !important;
+}
+
 .btn-warn {
   background: var(--red);
   color: #fff;
@@ -808,9 +820,18 @@ body::before {
   border: 2px solid var(--ink);
   max-width: 560px;
   width: 90%;
-  max-height: 80vh;
-  overflow-y: auto;
+  max-height: 85vh;
   box-shadow: 4px 4px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* 外层不滚动，让 body 滚 */
+}
+
+.modal-header { flex-shrink: 0; }
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
 }
 
 .modal-header {
@@ -973,14 +994,21 @@ body::before {
   font-family: var(--mono);
 }
 .level-tag {
-  padding: 3px 6px;
-  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border: 1.5px solid var(--ink);
   background: var(--white);
-  color: var(--ink-soft);
+  color: var(--ink);
   text-align: center;
   flex: 1;
   margin: 0 3px;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+  transition: transform 0.08s, background 0.1s;
 }
+.level-tag:hover { transform: translate(-1px,-1px); background: var(--paper-dark); }
+.level-tag:active { transform: none; }
 .level-tag.active-1 { background: #CDE9CE; color: var(--green-deep); border-color: var(--green-deep); }
 .level-tag.active-2 { background: #FFE6A6; color: var(--amber-deep); border-color: var(--amber-deep); }
 .level-tag.active-3 { background: #F5C4C0; color: var(--red-deep); border-color: var(--red-deep); }
@@ -1050,13 +1078,15 @@ body::before {
 }
 .mock-bubble.player {
   align-self: flex-end;
-  background: var(--amber);
+  background: var(--ink);
   border-color: var(--ink);
-  color: var(--ink);
+  color: var(--paper);
 }
 .mock-bubble.target {
   align-self: flex-start;
-  background: var(--white);
+  background: #fff;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
 }
 .mock-bubble .bubble-sender {
   font-size: 10px;
@@ -1226,6 +1256,63 @@ body::before {
 /* 小票渲染专用类 - 提交老师版 */
 .teacher-version .rt-main::before { content: "《"; }
 .teacher-version .rt-main::after { content: "》"; }
+
+/* ============ 样例按钮选中高亮 ============ */
+.sample-btn.active,
+.sample-btn:hover {
+  background: var(--amber);
+  border-color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: translate(-1px,-1px);
+}
+
+/* ============ 顶栏按钮高亮 ============ */
+.top-actions .btn-primary {
+  background: var(--amber);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.top-actions .btn-primary:hover:not(:disabled) { background: var(--amber-deep); color: #fff; }
+
+/* ============ 小票成员卡内"催 TA"小按钮 ============ */
+.btn-cui-mini {
+  float: right;
+  margin-left: 6px;
+  margin-top: 2px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-family: var(--mono);
+  border: 1px solid var(--ink);
+  background: #fff;
+  cursor: pointer;
+  color: var(--ink);
+  border-radius: 2px;
+}
+.btn-cui-mini:hover { background: var(--amber); }
+
+/* ============ teacher 模式彻底脱敏 ============ */
+/* 隐藏含水率标签、网络称号、网络建议；替换为正式表述 */
+.receipt.teacher-mode .member-pct { display: none; }
+.receipt.teacher-mode .member-title {
+  font-style: normal;
+  color: var(--ink);
+  font-size: 12px;
+}
+.receipt.teacher-mode .advice-block li::before { content: "• "; color: var(--ink); }
+.receipt.teacher-mode .stamp.red,
+.receipt.teacher-mode .stamp.green { opacity: 0.35 !important; filter: grayscale(60%); }
+
+/* ============ About 弹窗 ============ */
+.about-modal { max-width: 560px; }
+.about-modal .modal-body p { margin-bottom: 10px; font-size: 13px; line-height: 1.7; }
+.about-modal .modal-body h3 { margin-top: 14px; font-size: 14px; letter-spacing: 1px; }
+.about-modal .modal-body ul { list-style: none; padding-left: 0; }
+.about-modal .modal-body ul li { padding: 4px 0; padding-left: 14px; position: relative; font-size: 12px; color: var(--ink-soft); }
+.about-modal .modal-body ul li::before { content: "· "; position: absolute; left: 0; color: var(--ink); }
+.about-modal .modal-body .privacy-banner {
+  background: #FFF4D6; border: 1px dashed var(--amber-deep);
+  padding: 10px 12px; margin: 10px 0; font-size: 11px; color: var(--amber-deep);
+}
 
 /* ============ 1280px 约束 ============ */
 @media (max-width: 1300px) {
