@@ -79,6 +79,15 @@
   const trLink = $('tr-link');
   const btnTrCopy = $('btn-tr-copy');
   const btnTrOpen = $('btn-tr-open');
+  const tfHint = $('tf-hint');
+
+  // 分工单提示显隐：只要小组名+截止日期有一个空就显示提示，两个都填了就隐藏
+  function refreshTfHint() {
+    const ok = tfName.value.trim() && tfDeadline.value.trim();
+    if (tfHint) tfHint.classList.toggle('hidden', !!ok);
+  }
+  tfName.addEventListener('input', refreshTfHint);
+  tfDeadline.addEventListener('input', refreshTfHint);
 
   const toastEl = $('toast');
 
@@ -461,9 +470,13 @@
     const isMid = result.avgWater > 30 && result.avgWater <= 55;
     const pctBig = document.getElementById('sum-pct-big');
     if (pctBig) {
-      pctBig.textContent = result.avgWater + '%';
+      // teacher 模式下显示"均衡度"= 100 - 含水率
+      const display = isTeacher ? (100 - result.avgWater) : result.avgWater;
+      pctBig.textContent = display + '%';
       pctBig.classList.remove('low', 'mid', 'high');
-      pctBig.classList.add(isLow ? 'low' : isMid ? 'mid' : 'high');
+      // teacher 模式颜色逻辑也反转：均衡度高=绿
+      const pctForColor = isTeacher ? 100 - result.avgWater : result.avgWater;
+      pctBig.classList.add(pctForColor <= 30 ? 'high' : pctForColor <= 55 ? 'mid' : 'low');
     }
     sumBarFill.classList.toggle('low', isLow);
     sumBarFill.classList.toggle('mid', isMid);
@@ -818,17 +831,12 @@
     state.currentLevel = Number(levelRange.value) || 2;
     refreshLevelUI();
 
-    // 先同步刷新本地模板（保证 mockInput 立刻拿到新成员的话术）
-    const local3 = Rules.make催命3档(member, {
-      level: 3, deadline: '明天晚上前',
-      teamContext: '整个组都在收尾'
-    });
+    // 1 档：温和提醒，2 档：群里留痕，3 档：直接核威慑
+    // deadline 只传时间，不带"前"字 —— 模板里统一拼 "${deadline} 前"
+    const deadline = '明天晚上';
+    const local3 = Rules.make催命3档(member, { level: 3, deadline, teamContext: '整个组都在收尾' });
     state.mockFinalCui = local3;
-
-    const localCur = Rules.make催命3档(member, {
-      level: state.currentLevel, deadline: '明天晚上前',
-      teamContext: '咱们整个组都在收尾了'
-    });
+    const localCur = Rules.make催命3档(member, { level: state.currentLevel, deadline, teamContext: '咱们整个组都在收尾了' });
     cuiText.value = localCur;
     cuiSourceBadge.textContent = '本地模板 · 可立即使用';
     cuiSourceBadge.className = 'llm-badge fallback';
@@ -888,8 +896,9 @@
     state.pendingAbort = ac;
 
     // 本地模板先立刻渲染（零等待）
+    const deadline = '明天晚上';
     const local = Rules.make催命3档(m, {
-      level: state.currentLevel, deadline: '明天晚上前',
+      level: state.currentLevel, deadline,
       teamContext: '咱们整个组都在收尾了'
     });
     cuiText.value = local;
@@ -903,7 +912,7 @@
         targetProfile: m.title + '（客观贡献度 ' + (m.suggestedShare || '—') + '%）',
         sampleMessages: m.messages ? m.messages.map(x => x.text) : [],
         teamContext: state.result ? state.result.avgWater > 38 ? '组内出现明显交付失衡迹象' : '整体还算稳定但仍有滞后' : '',
-        deadline: '明天晚上前',
+        deadline,
         level: state.currentLevel
       };
       const resp = await fetchTimed('/api/cui', {
@@ -1099,6 +1108,7 @@
       }
     }
     teamResult.classList.add('hidden');
+    refreshTfHint();
     teamModalMask.classList.remove('hidden');
   });
   teamModalClose.addEventListener('click', () => teamModalMask.classList.add('hidden'));

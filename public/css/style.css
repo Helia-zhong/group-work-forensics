@@ -398,6 +398,18 @@ body::before {
 /* drawer 关闭按钮单独留右边距 */
 .drawer-header .modal-close { margin-right: 10px; }
 
+/* 分工单弹窗底部灰色提示 */
+.tf-hint {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  background: var(--paper-dark);
+  border: 1px dashed var(--ink-soft);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-family: var(--mono);
+  letter-spacing: 0.3px;
+}
+
 .btn-warn {
   background: var(--red);
   color: #fff;
