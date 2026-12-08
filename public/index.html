@@ -125,10 +125,16 @@
             <div class="stamp-area">
               <div class="stamp hidden" id="stamp">
                 <svg viewBox="0 0 120 120" class="stamp-svg">
-                  <circle cx="60" cy="60" r="52" fill="none" stroke-width="4" id="stamp-outer"/>
-                  <text x="60" y="52" text-anchor="middle" font-size="14" font-weight="bold" id="stamp-line1"></text>
-                  <text x="60" y="72" text-anchor="middle" font-size="12" id="stamp-line2"></text>
-                  <text x="60" y="90" text-anchor="middle" font-size="10" id="stamp-line3"></text>
+                  <!-- 外圈 -->
+                  <circle cx="60" cy="60" r="56" fill="none" stroke-width="4" id="stamp-outer"/>
+                  <!-- 内圈 -->
+                  <circle cx="60" cy="60" r="46" fill="none" stroke-width="1.5" stroke-dasharray="3 3" id="stamp-inner"/>
+                  <!-- 倾斜居中文字 -->
+                  <g transform="rotate(-12 60 60)">
+                    <text x="60" y="50" text-anchor="middle" font-size="13" font-weight="900" font-family="Microsoft YaHei, sans-serif" letter-spacing="2" id="stamp-line1" style="paint-order: stroke; stroke-width: 3; stroke: currentColor; fill: #fff;"></text>
+                    <text x="60" y="72" text-anchor="middle" font-size="11" font-weight="700" font-family="Microsoft YaHei, sans-serif" id="stamp-line2" style="paint-order: stroke; stroke-width: 2.5; stroke: currentColor; fill: #fff;"></text>
+                    <text x="60" y="90" text-anchor="middle" font-size="9" font-family="Microsoft YaHei, sans-serif" id="stamp-line3" style="paint-order: stroke; stroke-width: 2; stroke: currentColor; fill: #fff;"></text>
+                  </g>
                 </svg>
               </div>
             </div>
@@ -149,7 +155,7 @@
 
           <!-- 总体结论 -->
           <div class="summary-block" id="summary-block">
-            <div class="sum-title">📋 总体含水率</div>
+            <div class="sum-title">📋 <span id="sum-title-text">总体含水率</span> <span class="sum-pct-big" id="sum-pct-big"></span></div>
             <div class="sum-bar">
               <div class="sum-bar-fill" id="sum-bar-fill"></div>
             </div>
@@ -167,7 +173,7 @@
         </div>
 
         <!-- 小票下方操作 -->
-        <div class="receipt-actions">
+        <div class="receipt-actions" id="receipt-actions">
           <button id="btn-copy-md" class="btn btn-small btn-ghost hidden" title="提交老师版才可用">📋 复制 Markdown</button>
           <button id="btn-download-png" class="btn btn-small btn-primary">🖼️ 下载高清小票 PNG</button>
           <button id="btn催命" class="btn btn-small btn-warn" title="针对摸鱼组员生成">💌 生成体面催命话术</button>
@@ -182,7 +188,7 @@
   <aside class="drawer hidden" id="cui-drawer">
     <div class="drawer-header">
       <span>💌 体面催命 + 对线预演</span>
-      <button class="modal-close" id="cui-close">✕</button>
+      <button class="modal-close" id="cui-close" aria-label="关闭抽屉"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
     </div>
     <div class="drawer-body">
 
@@ -227,7 +233,7 @@
         <div class="mock-chat" id="mock-chat"></div>
         <div class="mock-input-row">
           <textarea id="mock-input" rows="2" placeholder="发送上一步生成的话术，或自己打字催他..." autofocus></textarea>
-          <button class="btn btn-small btn-warn" id="btn-mock-send">发 1 回合</button>
+          <button class="btn btn-small btn-warn" id="btn-mock-send"><span>发 1 回合</span></button>
         </div>
         <div class="mock-final hidden" id="mock-final">
           <div class="mock-final-title">🎯 对线复盘 · 拿捏成功</div>
@@ -247,7 +253,7 @@
     <div class="modal modal-wide">
       <div class="modal-header">
         <span>📝 防甩锅分工确认单生成器</span>
-        <button class="modal-close" id="team-modal-close">✕</button>
+        <button class="modal-close" id="team-modal-close" aria-label="关闭分工单"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
       </div>
       <div class="modal-body">
         <div class="modal-sub">填写后生成一条带 URL 的免登录链接，发进小组群，点开直接看《小组分工留痕确认单》：</div>
@@ -271,7 +277,7 @@
               <input type="text" class="tf-m-name" placeholder="成员姓名" maxlength="12" />
               <input type="text" class="tf-m-task" placeholder="负责模块" maxlength="30" />
               <input type="text" class="tf-m-check" placeholder="中期检查点（可选）" maxlength="30" />
-              <button class="btn btn-small btn-ghost tf-m-del" title="删除此成员">✕</button>
+              <button class="btn btn-small btn-ghost tf-m-del" title="删除此成员" aria-label="删除此成员"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" width="10" height="10"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
             </div>
           </div>
           <button class="btn btn-small btn-ghost tf-add-member" id="tf-add-member">＋ 再加一位成员（最多 4 位）</button>

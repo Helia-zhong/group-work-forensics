@@ -368,18 +368,19 @@ body::before {
 }
 
 .btn-ghost {
-  background: transparent;
-  border: 1px solid rgba(245, 240, 230, 0.4);
-  color: var(--paper);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
   font-size: 12px;
   padding: 5px 10px;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  border-color: var(--amber);
-  color: var(--amber);
+  background: var(--amber);
+  color: var(--ink);
+  border-color: var(--ink);
   box-shadow: none;
-  transform: none;
+  transform: translate(-1px,-1px);
 }
 
 .tf-member .tf-m-del { flex: 0 0 auto; background: #fff; color: var(--red-deep); border: 1.5px solid var(--red-deep); font-weight: bold; cursor: pointer; font-size: 12px; padding: 2px 6px; }
@@ -393,6 +394,9 @@ body::before {
   border: 1.5px dashed var(--ink) !important;
   background: #fff !important;
 }
+
+/* drawer 关闭按钮单独留右边距 */
+.drawer-header .modal-close { margin-right: 10px; }
 
 .btn-warn {
   background: var(--red);
@@ -449,6 +453,10 @@ body::before {
     var(--paper-dark) 0 12px,
     var(--paper) 12px 24px
   );
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .empty-icon { font-size: 48px; margin-bottom: 12px; }
@@ -602,12 +610,41 @@ body::before {
   height: 100%;
 }
 
-.stamp.red svg { color: var(--red); }
-.stamp.green svg { color: var(--green-deep); }
+.receipt.teacher-mode {
+  --stamp-show: none;
+}
+
+/* 盖章在有梗版正常显示，teacher 版已在上层隐藏 */
+.receipt .stamp.red { color: var(--red); }
+.receipt .stamp.green { color: var(--green-deep); }
+.receipt .stamp.amber { color: var(--amber-deep); }
+
+/* AI source badge 挪到 receipt 顶部第二行，不跟 mode-switch 重叠 */
+.receipt-wrap #ai-source-badge,
+#ai-source-badge {
+  position: absolute;
+  top: 44px !important;
+  right: 14px;
+  padding: 3px 10px;
+  font-size: 10px;
+  font-family: var(--mono);
+  letter-spacing: 1px;
+  border: 1px solid;
+  border-radius: 2px;
+}
 
 .stamp-svg text, .stamp-svg circle {
-  fill: currentColor;
-  stroke: currentColor;
+  /* 颜色由内联 style / stroke="currentColor" 控制，不再统一 fill */
+}
+
+.stamp-svg #stamp-outer,
+.stamp-svg #stamp-inner {
+  fill: none;
+}
+
+.stamp-svg #stamp-inner {
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
 }
 
 @keyframes stampDrop {
@@ -745,6 +782,17 @@ body::before {
   letter-spacing: 2px;
 }
 
+.sum-pct-big {
+  font-size: 20px;
+  font-weight: 900;
+  font-family: var(--mono);
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.sum-pct-big.low { color: var(--green-deep); }
+.sum-pct-big.mid { color: var(--amber-deep); }
+.sum-pct-big.high { color: var(--red-deep); }
+
 .sum-bar {
   height: 14px;
   background: #E0DCD2;
@@ -846,14 +894,23 @@ body::before {
 }
 
 .modal-close {
-  background: transparent;
-  border: none;
-  color: var(--paper);
-  font-size: 16px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  font-size: 14px;
   cursor: pointer;
-  padding: 0 4px;
+  padding: 4px 6px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  transition: transform 0.08s, background 0.1s;
+  margin-left: auto;
 }
-.modal-close:hover { color: var(--amber); }
+.modal-close:hover { background: var(--red-deep); color: #fff; border-color: var(--red-deep); transform: translate(-1px,-1px); }
+.modal-close svg { width: 14px; height: 14px; }
 
 .modal-body { padding: 16px; }
 
@@ -1299,8 +1356,11 @@ body::before {
   font-size: 12px;
 }
 .receipt.teacher-mode .advice-block li::before { content: "• "; color: var(--ink); }
+/* teacher 模式彻底隐藏红/绿盖章 */
 .receipt.teacher-mode .stamp.red,
-.receipt.teacher-mode .stamp.green { opacity: 0.35 !important; filter: grayscale(60%); }
+.receipt.teacher-mode .stamp.green { display: none !important; }
+/* teacher 模式隐藏 AI source badge */
+.receipt.teacher-mode #ai-source-badge { display: none !important; }
 
 /* ============ About 弹窗 ============ */
 .about-modal { max-width: 560px; }

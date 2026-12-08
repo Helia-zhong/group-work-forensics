@@ -442,20 +442,31 @@
     receiptId.textContent = 'GP-2026-1208-' + String(Math.floor(Math.random() * 900) + 100);
     barcodeBars.innerHTML = generateBarcodeBars(receiptId.textContent);
     const s = result.stamp;
-    stampEl.classList.remove('red', 'green', 'hidden');
+    stampEl.classList.remove('red', 'green', 'amber', 'hidden');
     stampEl.classList.add(s.type);
     stampLine1.textContent = s.line1;
     stampLine2.textContent = s.line2;
     stampLine3.textContent = s.line3;
-    stampOuter.setAttribute('stroke', s.type === 'green' ? '#1F9C3E' : '#E8453C');
+    // 印章颜色统一用 currentColor，让外层 .stamp.red/.green/.amber 的 CSS 控制
+    stampOuter.setAttribute('stroke', 'currentColor');
+    // 清理旧的 fill/stroke 属性（让 HTML 内联 style 生效：白字 + 描边红/绿）
     [stampLine1, stampLine2, stampLine3].forEach(t => {
-      t.setAttribute('fill', s.type === 'green' ? '#1F9C3E' : '#E8453C');
-      t.setAttribute('stroke', 'none');
+      t.removeAttribute('fill');
+      t.removeAttribute('stroke');
     });
+    // sumBar + 大百分比数字
     sumBarFill.style.width = result.avgWater + '%';
     sumBarFill.classList.remove('low', 'mid');
-    if (result.avgWater <= 30) sumBarFill.classList.add('low');
-    else if (result.avgWater <= 55) sumBarFill.classList.add('mid');
+    const isLow = result.avgWater <= 30;
+    const isMid = result.avgWater > 30 && result.avgWater <= 55;
+    const pctBig = document.getElementById('sum-pct-big');
+    if (pctBig) {
+      pctBig.textContent = result.avgWater + '%';
+      pctBig.classList.remove('low', 'mid', 'high');
+      pctBig.classList.add(isLow ? 'low' : isMid ? 'mid' : 'high');
+    }
+    sumBarFill.classList.toggle('low', isLow);
+    sumBarFill.classList.toggle('mid', isMid);
     // teacher-mode 时整张小票加 class，让 CSS 彻底脱敏
     receipt.classList.toggle('teacher-mode', state.isTeacherMode);
     applyMode();
@@ -465,15 +476,38 @@
     const result = state.result;
     if (!result) return;
     const isTeacher = state.isTeacherMode;
+    const isShenxian = result.avgWater <= 30;
     // teacher-mode 整小票 class（让 CSS 隐藏水印 / 网络称号 / 含水率标签）
     receipt.classList.toggle('teacher-mode', isTeacher);
 
+    // —— 顶部标题 + summary 标题 ——
+    const sumTitleText = document.getElementById('sum-title-text');
     if (isTeacher) {
       receiptTitle.textContent = '小组成员分工与贡献度说明表';
       receiptSub.textContent = '—— 小组作业鉴定所 · 正式版 ——';
+      if (sumTitleText) sumTitleText.textContent = '整体协作均衡度';
     } else {
       receiptTitle.textContent = '含水率 X 光鉴定报告';
       receiptSub.textContent = '—— 小组作业鉴定所 出 ——';
+      if (sumTitleText) sumTitleText.textContent = '总体含水率';
+    }
+
+    // —— 神仙组：把底部红色催命按钮换成中性的"下次分工确认单" ——
+    const btnCui = document.getElementById('btn催命');
+    if (btnCui) {
+      if (isTeacher) {
+        btnCui.classList.add('hidden');
+      } else if (isShenxian) {
+        btnCui.classList.remove('hidden', 'btn-warn');
+        btnCui.classList.add('btn-primary');
+        btnCui.innerHTML = '🎉 生成下次分工确认单';
+        btnCui.title = '全员靠谱神仙组，直接开分工';
+      } else {
+        btnCui.classList.remove('hidden', 'btn-primary');
+        btnCui.classList.add('btn-warn');
+        btnCui.innerHTML = '💌 生成体面催命话术';
+        btnCui.title = '针对摸鱼组员生成';
+      }
     }
 
     memberList.innerHTML = '';
@@ -817,9 +851,11 @@
     state.currentLevel = Number(levelRange.value);
     refreshLevelUI();
     generateCuiText();
+    // 切档位时立刻把新话术同步到对线输入框
+    setTimeout(() => { if (mockInput) mockInput.value = cuiText.value; }, 50);
   });
 
-  // 档位卡片直接点击 → 同步滑块 + 生成话术
+  // 档位卡片直接点击 → 同步滑块 + 生成话术 + 同步 mockInput
   document.querySelectorAll('.level-tag').forEach(tag => {
     tag.addEventListener('click', () => {
       const lv = Number(tag.dataset.level);
@@ -828,6 +864,7 @@
       state.currentLevel = lv;
       refreshLevelUI();
       generateCuiText();
+      setTimeout(() => { if (mockInput) mockInput.value = cuiText.value; }, 50);
     });
   });
 
@@ -878,7 +915,18 @@
       if (ac.signal.aborted) return;
       const data = await resp.json();
       if (data.source === 'llm' && data.cui) {
-        cuiText.value = data.cui.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim(); // 去掉表情包
+        let text = data.cui.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim(); // 去表情包
+        // —— 名字兜底替换：把 AI 可能留的占位符（XX / XXX / {target} / 你的同学等）全换成真实姓名 ——
+        const realName = m.name;
+        text = text
+          .replace(/\{target\}/g, realName)
+          .replace(/\{\s*name\s*\}/g, realName)
+          .replace(/\bXXX\b/g, realName)
+          .replace(/\bXX\b/g, realName)
+          .replace(/你的同学/g, realName)
+          .replace(/那个同学/g, realName)
+          .replace(/某位同学/g, realName);
+        cuiText.value = text;
         cuiSourceBadge.textContent = '🔬 AI 润色';
         cuiSourceBadge.className = 'llm-badge llm';
       }
@@ -969,7 +1017,7 @@
       state.mockStage = 2;
       mockInput.placeholder = '把 DDL 和交付物钉死他…';
       mockInput.value = state.mockFinalCui;
-      btnMockSend.querySelector('span').textContent = '发第 2 回合 / 钉死 DDL';
+      btnMockSend.querySelector('span').textContent = '发第 2 回合 · 钉死 DDL';
       toast('😏 他找借口了！现在把 DDL 钉死他');
     }
   }
@@ -1167,7 +1215,7 @@
         <div class="modal about-modal">
           <div class="modal-header">
             <span>关于 · 小组作业鉴定所</span>
-            <button class="modal-close" id="about-close">✕</button>
+            <button class="modal-close" id="about-close" aria-label="关闭"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
           </div>
           <div class="modal-body">
             <p><b>含水率 X 光</b> 帮你看清谁在真干活、谁在划水、谁在拖后腿。</p>
@@ -1177,8 +1225,8 @@
             <h3>🔬 鉴定原理</h3>
             <ul>
               <li>词典规则引擎：干货/水话/甩锅 三维度关键词 + 量词启发式</li>
-              <li>AI 增强：多模态截图 OCR + 语气润色</li>
-              <li>12 秒超时自动切本地规则（后端不暴露网络报错）</li>
+              <li>AI 增强：多模态截图 OCR + 语气润色，直呼组员名字不占位</li>
+              <li>AI 与本地规则双引擎协同，网络波动也能秒出结果</li>
             </ul>
             <div class="privacy-banner">
               🔒 隐私保护：所有聊天记录仅在你当前浏览器会话内处理，鉴定所不保存、不上传、不转发。
